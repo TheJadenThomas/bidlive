@@ -1,5 +1,93 @@
-Get-Content .\inspect_corpus.py
 
-Get-Content .\check_chunks.py
+import time
+import numpy as np
 
-Get-Content .\src\rag\ingest_chunks.py
+from src.ingest.load_policies import load_policies
+from src.rag.chunking import chunk_documents
+from src.rag.embedding import get_embedding
+
+# Load policy documents
+docs = load_policies("data/policies")
+
+# Match the existing ingestion configuration
+chunks = chunk_documents(
+    docs,
+    max_chars=1200,
+    overlap_chars=200
+)
+
+print("=" * 60)
+print("FULL CORPUS EMBEDDING VALIDATION")
+print("=" * 60)
+
+print(f"Policies loaded: {len(docs)}")
+print(f"Total chunks: {len(chunks)}")
+print("Expected dimensions: 384")
+
+passed = 0
+failed = 0
+dimensions = set()
+norms = []
+
+start_time = time.perf_counter()
+
+for i, chunk in enumerate(chunks, start=1):
+    try:
+        embedding = get_embedding(chunk.embed_text)
+        vector = np.asarray(embedding, dtype=float)
+
+        dimensions.add(len(vector))
+
+        assert vector.shape == (384,), "Invalid dimensions"
+        assert np.all(np.isfinite(vector)), "NaN or Inf detected"
+
+        norm = np.linalg.norm(vector)
+        assert norm > 0, "Zero vector detected"
+
+        norms.append(norm)
+        passed += 1
+
+        print(
+            f"[{i}/{len(chunks)}] PASS | "
+            f"{chunk.chunk_id} | "
+            f"Dimensions: {len(vector)}"
+        )
+
+    except Exception as error:
+        failed += 1
+
+        print(
+            f"[{i}/{len(chunks)}] FAIL | "
+            f"{chunk.chunk_id} | {error}"
+        )
+
+elapsed = time.perf_counter() - start_time
+
+print("\n" + "=" * 60)
+print("EMBEDDING VALIDATION SUMMARY")
+print("=" * 60)
+
+print(f"Total policies: {len(docs)}")
+print(f"Total chunks: {len(chunks)}")
+print(f"Successful embeddings: {passed}")
+print(f"Failed embeddings: {failed}")
+print(f"Observed dimensions: {sorted(dimensions)}")
+print(f"Total execution time: {elapsed:.2f} seconds")
+
+if chunks:
+    print(f"Success rate: {passed / len(chunks) * 100:.2f}%")
+    print(f"Average time per chunk: {elapsed / len(chunks):.4f} seconds")
+
+if norms:
+    print(f"Minimum vector norm: {min(norms):.4f}")
+    print(f"Maximum vector norm: {max(norms):.4f}")
+    print(f"Average vector norm: {np.mean(norms):.4f}")
+
+if chunks and failed == 0 and passed == len(chunks):
+    print("\nFINAL RESULT: ALL EMBEDDINGS PASSED")
+else:
+    print("\nFINAL RESULT: VALIDATION FAILED")
+    raise SystemExit(1)
+
+
+python .\test_embeddings.py
