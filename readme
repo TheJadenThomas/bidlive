@@ -1,9 +1,3 @@
-Get-ChildItem .\src -Recurse -File -Filter "*chunk*.py"
+Select-String -Path .\src\rag\chunking.py -Pattern "max_|overlap|len\(|metadata|chunk_id|policy_type|version"
 
-python test_chunks.py
-
-python test_headings.py
-
-python check_chunks.py
-
-python inspect_corpus.py
+python -m pytest .\tests\test_chunking.py -v
