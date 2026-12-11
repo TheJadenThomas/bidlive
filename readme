@@ -1,121 +1,14 @@
-code .\notes\embedding_validation.md
+python -m pip show chromadb
 
-# Day 7 – Embedding Model and Validation
+Get-ChildItem .\vector_store -Force
 
-## 1. Objective
+Get-ChildItem .\vector_store -Recurse -File |
+Select-Object Name, Length
 
-To study, inspect and validate the embedding model used in the Bank Policy RAG Assistant and evaluate its dimensional consistency, semantic similarity, retrieval behaviour and computational performance across the policy corpus.
+Get-Content .\check_db.py
 
-## 2. Embedding Model Configuration
+Get-Content .\src\rag\retrieval.py
 
-| Parameter | Configuration |
-|---|---|
-| Model | BAAI/bge-small-en-v1.5 |
-| Framework | Sentence Transformers |
-| Embedding dimensions | 384 |
-| Maximum sequence length | 512 tokens |
-| Execution device | CPU |
-| Vector database | ChromaDB |
-| Collection | policy_chunks |
-| Chunk size | 1200 characters |
-| Chunk overlap | 200 characters |
+Get-Content .\tests\test_filters.py
 
-## 3. Embedding Implementation
-
-The embedding model is initialized using the SentenceTransformer library in `src/rag/embedding.py`.
-
-The `get_embedding()` function converts textual input into a dense numerical vector and returns the embedding as a Python list.
-
-During ingestion, the `chunk.embed_text` attribute is used as the embedding input. The generated vectors are stored in ChromaDB alongside document content and associated metadata.
-
-## 4. Semantic Similarity Testing
-
-Cosine similarity was used to evaluate the relationship between semantically related and unrelated text.
-
-| Test | Cosine similarity |
-|---|---:|
-| Related banking and KYC text | 0.8174 |
-| Unrelated weather text | 0.3801 |
-
-The related text produced a substantially higher similarity score than the unrelated text, demonstrating the model's ability to distinguish semantic relationships in this example.
-
-## 5. Retrieval Testing
-
-Ten banking-related queries were executed using the existing retrieval pipeline with k = 3.
-
-The queries covered:
-
-- KYC identity verification
-- KYC update frequency
-- Suspicious transactions
-- Credit card fees
-- Complaint escalation
-- Home loan LTV
-- Personal loan documentation
-- Customer data retention
-- AML reporting requirements
-- Annual credit card fees
-
-Relevant policy documents appeared among the retrieved results for all ten queries during manual inspection.
-
-However, automatic policy-type detection returned None for suspicious transaction and customer data retention queries. Relevant documents were still retrieved through the existing retrieval mechanism.
-
-## 6. Full Corpus Embedding Validation
-
-A dedicated validation script, `test_embeddings.py`, was created to evaluate all policy chunks using the same chunking configuration as the existing ingestion pipeline.
-
-The following checks were performed:
-
-- Embedding dimensionality
-- Numerical validity
-- Non-zero vector magnitude
-- Vector normalization statistics
-- Corpus coverage
-- Execution time
-
-## 7. Experimental Results
-
-| Metric | Observed result |
-|---|---:|
-| Policy documents | 9 |
-| Total chunks | 96 |
-| Successful embeddings | 96 |
-| Failed embeddings | 0 |
-| Observed dimensions | 384 |
-| Success rate | 100% |
-| Total execution time | 1.80 seconds |
-| Average processing time | 0.0187 seconds |
-| Approximate throughput | 53.3 chunks/second |
-| Minimum vector norm | 1.0000 |
-| Maximum vector norm | 1.0000 |
-| Average vector norm | 1.0000 |
-
-Final result: ALL EMBEDDINGS PASSED.
-
-## 8. Key Observations
-
-- All 96 chunks generated valid 384-dimensional embeddings.
-- No NaN, infinite values or zero vectors were detected.
-- Vector norms were approximately 1.0 across the corpus.
-- The model demonstrated efficient CPU-based embedding generation.
-- Semantic similarity testing distinguished related and unrelated text in the selected example.
-- Policy-type detection can be improved for implicit banking queries.
-- The existing vector database was not modified during validation.
-
-## 9. Limitations
-
-The validation confirms embedding integrity but does not establish overall RAG answer accuracy.
-
-The semantic similarity experiment used a limited number of examples. Further evaluation using labelled queries and metrics such as Recall@K, Precision@K and Mean Reciprocal Rank is recommended.
-
-The recorded execution time excludes initial model loading. Token truncation was not independently evaluated.
-
-## 10. Conclusion
-
-The BAAI/bge-small-en-v1.5 embedding model successfully processed all 96 chunks generated from nine bank policy documents. The model achieved a 100% embedding generation success rate with consistent dimensionality and approximately normalized vectors.
-
-The results demonstrate that the existing embedding implementation is operational and suitable for continued retrieval evaluation. No changes to the existing RAG pipeline or vector database were required.
-
-
-Get-Item .\notes\embedding_validation.md
-Get-Item .\test_embeddings.py
+Get-Content .\tests\test_retrieval.py
