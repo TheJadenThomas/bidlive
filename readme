@@ -1,146 +1,230 @@
-code .\test_persistence.py
+code .\notes\vector_store_validation.md
+
+# Day 8 – Vector Database and Retrieval Validation
+
+**Project:** Bank Policy RAG System  
+**Status:** Testing completed; retrieval optimization pending
+
+## 1. Objective
+
+The objective of Day 8 was to inspect, validate and evaluate the persistent vector database used in the Bank Policy Retrieval-Augmented Generation (RAG) system.
+
+The validation focused on data integrity, embedding consistency, semantic similarity search, metadata filtering and database persistence.
+
+## 2. Vector Database Configuration
+
+| Parameter | Configuration |
+|---|---|
+| Vector database | ChromaDB |
+| ChromaDB version | 1.5.9 |
+| Storage type | Persistent local storage |
+| Storage directory | ./vector_store |
+| Collection name | policy_chunks |
+| Distance metric | Squared Euclidean (L2) |
+| Indexing algorithm | HNSW |
+| Embedding dimensions | 384 |
+| Total policy documents | 9 |
+| Total chunks | 96 |
+| Unique chunk IDs | 96 |
+| Embedding normalization | L2 normalization |
+
+## 3. Vector Store Architecture
+
+The vector database stores document chunks alongside their corresponding embeddings, unique identifiers and metadata.
+
+During retrieval, the user query is converted into a numerical embedding using the embedding model. ChromaDB performs similarity search against the stored vectors and retrieves the most relevant policy chunks.
+
+Metadata filtering restricts retrieval to a specific policy category when appropriate.
+
+The retrieved chunks can subsequently be supplied to the language model as contextual information for answer generation.
+
+## 4. Policy Distribution
+
+| Policy category | Number of chunks |
+|---|---:|
+| AML | 8 |
+| Complaints | 8 |
+| Compliance | 6 |
+| Credit card | 25 |
+| Fees | 4 |
+| Home loan | 11 |
+| KYC | 12 |
+| Personal loan | 14 |
+| Privacy | 8 |
+| Total | 96 |
+
+## 5. Vector Store Integrity Validation
+
+The test_vector_store.py script was executed to validate the stored records.
+
+The validation included:
+
+- Verification of the expected chunk count.
+- Verification of unique chunk identifiers.
+- Validation of embedding dimensions.
+- Verification of vector normalization.
+- Validation of document metadata.
+- Identification of invalid records.
+
+### Results
+
+| Metric | Result |
+|---|---:|
+| Total records | 96 |
+| Unique chunk IDs | 96 |
+| Unique policy documents | 9 |
+| Successful records | 96 |
+| Failed records | 0 |
+| Success rate | 100% |
+| Minimum vector norm | 1.0000 |
+| Maximum vector norm | 1.0000 |
+| Average vector norm | 1.0000 |
+| Validation errors | 0 |
+
+**Final result: ALL RECORDS PASSED**
+
+## 6. Semantic Similarity Search Validation
+
+The test_vector_search.py script was executed using nine representative banking policy queries.
+
+Both unrestricted semantic search and metadata-filtered search were evaluated using a Top-K value of 3.
+
+### Search Results
+
+| Policy | Top-1 hit | Top-3 hit | Metadata filter |
+|---|---|---|---|
+| KYC | Fail | Fail | Pass |
+| Credit card | Pass | Pass | Pass |
+| Personal loan | Pass | Pass | Pass |
+| Home loan | Pass | Pass | Pass |
+| AML | Pass | Pass | Pass |
+| Privacy | Pass | Pass | Pass |
+| Complaints | Pass | Pass | Pass |
+| Fees | Fail | Pass | Pass |
+| Compliance | Pass | Pass | Pass |
+
+### Performance Metrics
+
+| Metric | Result |
+|---|---:|
+| Total queries | 9 |
+| Top-1 hits | 7/9 |
+| Top-3 hits | 8/9 |
+| Top-1 hit rate | 77.78% |
+| Top-3 hit rate | 88.89% |
+| Metadata filtering success rate | 100% |
+| Average database search time | 0.0029 seconds |
+
+The measured database search time excludes embedding generation and language model inference.
+
+## 7. Retrieval Failure Analysis
+
+### 7.1 KYC Retrieval
+
+The query "What documents are required for KYC?" retrieved home loan, credit card and personal loan chunks during unrestricted similarity search.
+
+This is likely caused by overlapping terminology related to documentation and identity verification across multiple banking policies.
+
+Metadata filtering successfully restricted retrieval to the KYC policy and returned relevant sections.
+
+### 7.2 Fees Retrieval
+
+The query "What banking service fees are applicable?" retrieved credit card policy chunks in the first two positions and the expected fees policy in the third position.
+
+This indicates semantic overlap between general banking fees and credit card charges.
+
+Metadata filtering successfully restricted retrieval to the expected policy category.
+
+## 8. Metadata Filtering Validation
+
+Metadata filtering was evaluated across all nine policy categories.
+
+All nine tests passed, achieving a 100% filtering success rate when the expected policy category was explicitly supplied.
+
+This demonstrates that metadata-based filtering can restrict retrieval to the intended policy category and reduce cross-policy interference.
+
+However, this result does not independently establish the accuracy of automatic policy classification or section-level relevance.
+
+## 9. Database Persistence Validation
+
+The test_persistence.py script was developed to verify that ChromaDB retains its records across independent Python processes.
+
+A baseline snapshot was generated containing the collection name, record count, unique identifiers, embedding dimensions and a SHA-256 checksum of the stored records.
+
+A separate Python process reopened the database and compared the persisted records against the baseline snapshot.
+
+### Persistence Results
+
+| Validation parameter | Result |
+|---|---|
+| Collection name | Pass |
+| Record count | Pass |
+| Unique identifiers | Pass |
+| Embedding dimensions | Pass |
+| SHA-256 checksum | Pass |
+| Total failures | 0 |
+
+**Final result: PERSISTENCE PASSED**
+
+The results confirm that the stored documents, embeddings and metadata remained unchanged between the two independent Python processes.
+
+Operating system restart recovery and unexpected power failure recovery were not evaluated.
+
+## 10. Unit Testing
+
+Existing retrieval and filtering unit tests were executed using pytest.
+
+| Test | Result |
+|---|---|
+| test_detect_policy_kyc | Passed |
+| test_retrieve | Passed |
+| test_normalize_query | Passed |
+
+Total tests passed: 3  
+Total tests failed: 0  
+Warnings: 1  
+Execution time: 22.88 seconds
+
+The warning was associated with a deprecated asyncio function used by a ChromaDB dependency. It did not prevent successful test execution.
+
+## 11. Limitations
+
+- Semantic overlap between banking policies can reduce retrieval accuracy.
+- Unrestricted semantic search does not always prioritize the expected policy.
+- The evaluation dataset contains only nine representative queries.
+- Metadata filtering depends on accurate policy classification.
+- Policy-level hit rates do not establish section-level relevance or answer correctness.
+- Database search latency does not represent complete RAG response latency.
+
+## 12. Future Improvements
+
+- Expand the retrieval evaluation dataset.
+- Evaluate automatic policy classification across all policy categories.
+- Experiment with different Top-K values.
+- Investigate hybrid keyword and semantic search.
+- Evaluate cross-encoder reranking.
+- Introduce section-level relevance metrics.
+- Measure end-to-end retrieval latency.
+- Evaluate retrieval performance for ambiguous and multi-policy queries.
+
+## 13. Deliverables
+
+- test_vector_store.py
+- test_vector_search.py
+- test_persistence.py
+- persistence_snapshot.json
+- notes/vector_store_validation.md
+
+## 14. Conclusion
+
+Day 8 successfully validated the structural integrity, embedding consistency, metadata filtering and persistence of the ChromaDB vector database.
+
+All 96 stored records passed integrity validation, and all nine metadata filtering tests passed. Database persistence was confirmed through SHA-256 checksum comparison across independent Python processes.
+
+Unrestricted semantic search achieved a Top-1 hit rate of 77.78% and a Top-3 hit rate of 88.89%, with an average database search time of 2.9 milliseconds.
+
+The results establish a baseline for subsequent retrieval optimization while identifying semantic overlap and policy classification as important areas for further improvement.
 
 
-import chromadb
-import hashlib
-import json
-import sys
-import numpy as np
-from pathlib import Path
 
-DB_PATH = Path("./vector_store")
-SNAPSHOT = Path("./persistence_snapshot.json")
-COLLECTION_NAME = "policy_chunks"
-EXPECTED_COUNT = 96
-
-assert DB_PATH.is_dir(), "Database folder missing"
-
-client = chromadb.PersistentClient(
-    path=str(DB_PATH)
-)
-
-collection = client.get_collection(
-    name=COLLECTION_NAME
-)
-
-records = collection.get(
-    include=[
-        "documents",
-        "metadatas",
-        "embeddings"
-    ]
-)
-
-ids = records["ids"]
-embeddings = np.asarray(records["embeddings"])
-
-assert collection.count() == EXPECTED_COUNT
-assert len(ids) == EXPECTED_COUNT
-assert len(set(ids)) == EXPECTED_COUNT
-assert embeddings.shape == (EXPECTED_COUNT, 384)
-assert np.all(np.isfinite(embeddings))
-
-norms = np.linalg.norm(embeddings, axis=1)
-
-assert np.allclose(norms, 1.0, atol=1e-4)
-
-# Sort records to ensure deterministic hashing
-ordered_records = sorted(
-    [
-        {
-            "id": ids[i],
-            "document": records["documents"][i],
-            "metadata": records["metadatas"][i],
-            "embedding": embeddings[i].tolist()
-        }
-        for i in range(len(ids))
-    ],
-    key=lambda record: record["id"]
-)
-
-serialized = json.dumps(
-    ordered_records,
-    sort_keys=True,
-    ensure_ascii=False
-)
-
-checksum = hashlib.sha256(
-    serialized.encode("utf-8")
-).hexdigest()
-
-current = {
-    "collection": collection.name,
-    "count": collection.count(),
-    "unique_ids": len(set(ids)),
-    "dimensions": embeddings.shape[1],
-    "checksum": checksum
-}
-
-print("=" * 60)
-print("VECTOR DATABASE PERSISTENCE VALIDATION")
-print("=" * 60)
-
-print(f"Collection: {collection.name}")
-print(f"Stored records: {collection.count()}")
-print(f"Unique IDs: {len(set(ids))}")
-print(f"Embedding dimensions: {embeddings.shape[1]}")
-print(f"Average norm: {np.mean(norms):.4f}")
-print(f"SHA-256 checksum: {checksum}")
-
-mode = sys.argv[1] if len(sys.argv) > 1 else ""
-
-if mode == "snapshot":
-
-    SNAPSHOT.write_text(
-        json.dumps(current, indent=4),
-        encoding="utf-8"
-    )
-
-    print("\nBASELINE SNAPSHOT CREATED")
-    print("Run the verification in a new process.")
-
-elif mode == "verify":
-
-    assert SNAPSHOT.exists(), "Snapshot missing"
-
-    baseline = json.loads(
-        SNAPSHOT.read_text(encoding="utf-8")
-    )
-
-    print("\nPERSISTENCE CHECKS")
-    print("-" * 60)
-
-    failures = 0
-
-    for key, expected in baseline.items():
-
-        actual = current.get(key)
-        passed = actual == expected
-
-        print(
-            f"{key}: "
-            f"{'PASS' if passed else 'FAIL'}"
-        )
-
-        if not passed:
-            failures += 1
-
-    print(f"\nTotal failures: {failures}")
-
-    if failures == 0:
-        print("FINAL RESULT: PERSISTENCE PASSED")
-    else:
-        print("FINAL RESULT: PERSISTENCE FAILED")
-        raise SystemExit(1)
-
-else:
-    print("\nUsage:")
-    print("python test_persistence.py snapshot")
-    print("python test_persistence.py verify")
-    raise SystemExit(1)
-
-
-python test_persistence.py snapshot
-
-
-python test_persistence.py verify
+Get-Item .\test_vector_store.py, .\test_vector_search.py, .\test_persistence.py, .\persistence_snapshot.json, .\notes\vector_store_validation.md
