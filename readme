@@ -1,9 +1,2 @@
-(Get-ChildItem .\data -Recurse -File -Filter *.txt).Count
-
-Test-Path .\notes\corpus_map.md
-
-Test-Path .\eval_questions.py
-
-Get-ChildItem .\notes -Recurse -File -Name
-Get-ChildItem .\eval -Recurse -File -Name
-Get-ChildItem .\evaluation -Recurse -File -Name
+(Import-Csv .\eval\questions_draft.csv).Count
+Select-String -Path .\notes\corpus_map.md -Pattern "^#"
