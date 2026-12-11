@@ -1,3 +1,7 @@
-python -c "import inspect; from src.ingest.load_policies import load_policies; print(inspect.signature(load_policies))"
+Test-Path .\notes\llm_basics.md
+Test-Path .\prompts\prompts_v1.md
+Get-ChildItem .\prompts -File -Name
 
-Select-String -Path .\src\ingest\load_policies.py -Pattern "encoding|errors|strip|replace|normalize|re.sub|split"
+Select-String -Path .\notes\llm_basics.md -Pattern "^#"
+
+Select-String -Path .\prompts\*.md -Pattern "^#"
