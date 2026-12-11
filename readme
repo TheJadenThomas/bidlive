@@ -1,1 +1,7 @@
-python -m pytest tests/test_filters.py tests/test_retrieval.py -v
+New-Item -ItemType Directory -Force .\backups\day9
+
+Copy-Item .\src\rag\retrieval.py .\backups\day9\retrieval.py
+
+Copy-Item .\src\rag\filters.py .\backups\day9\filters.py
+Get-ChildItem .\backups\day9
+python -c "import chromadb; c=chromadb.PersistentClient(path='./vector_store').get_collection('policy_chunks'); print('Metadata:', c.metadata); print('Configuration:', c.configuration)"
