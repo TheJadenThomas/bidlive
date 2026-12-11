@@ -1,3 +1,146 @@
-python -c "import chromadb; from collections import Counter; c=chromadb.PersistentClient(path='./vector_store').get_collection('policy_chunks'); d=c.get(include=['metadatas']); print(Counter(m.get('policy_type', 'MISSING') for m in d['metadatas']))"
+code .\src\rag\filters.py
 
-python -c "import numpy as np; from src.rag.embedding import get_embedding; e=np.asarray(get_embedding('Represent this sentence for searching relevant passages: What is KYC?')); print('Shape:', e.shape); print('Norm:', np.linalg.norm(e))"
+
+import re
+
+
+POLICY_KEYWORDS = {
+    "kyc": [
+        "kyc",
+        "know your customer",
+        "customer due diligence",
+        "cdd",
+        "identity proof",
+        "identity verification",
+        "address proof",
+        "customer verification",
+        "id proof",
+    ],
+    "aml": [
+        "aml",
+        "anti money laundering",
+        "money laundering",
+        "suspicious transaction",
+        "transaction monitoring",
+        "suspicious activity",
+    ],
+    "privacy": [
+        "privacy",
+        "data protection",
+        "personal data",
+        "data retention",
+        "data sharing",
+        "customer consent",
+    ],
+    "complaints": [
+        "complaint",
+        "complaints",
+        "grievance",
+        "grievances",
+        "ombudsman",
+        "complaint resolution",
+    ],
+    "fees": [
+        "fee",
+        "fees",
+        "charge",
+        "charges",
+        "penalty",
+        "penalties",
+        "service charge",
+    ],
+    "credit_card": [
+        "credit card",
+        "credit cards",
+        "card eligibility",
+        "credit limit",
+        "card repayment",
+    ],
+    "home_loan": [
+        "home loan",
+        "home loans",
+        "housing loan",
+        "housing loans",
+        "mortgage",
+    ],
+    "personal_loan": [
+        "personal loan",
+        "personal loans",
+        "unsecured loan",
+    ],
+    "compliance": [
+        "compliance",
+        "regulatory compliance",
+        "regulatory requirements",
+        "internal audit",
+        "regulatory audit",
+    ],
+}
+
+
+def detect_policy_type(query: str) -> str | None:
+    """Detect an unambiguous policy category."""
+
+    query = query.lower().strip()
+    query = re.sub(r"[-_/]", " ", query)
+    query = re.sub(r"\s+", " ", query)
+
+    matched_policies = set()
+
+    for policy_type, keywords in POLICY_KEYWORDS.items():
+        for keyword in keywords:
+            pattern = rf"\b{re.escape(keyword)}\b"
+
+            if re.search(pattern, query):
+                matched_policies.add(policy_type)
+                break
+
+    # Apply a metadata filter only when the
+    # policy category is unambiguous.
+    if len(matched_policies) == 1:
+        return next(iter(matched_policies))
+
+    # Ambiguous or unknown queries use
+    # unrestricted semantic retrieval.
+    return None
+
+
+code .\tests\test_filters.py
+
+
+
+import pytest
+
+from src.rag.filters import detect_policy_type
+
+
+@pytest.mark.parametrize(
+    "query, expected",
+    [
+        ("What is KYC?", "kyc"),
+        ("What is Know Your Customer?", "kyc"),
+        ("What identity proofs are accepted?", "kyc"),
+        ("What is AML?", "aml"),
+        ("Explain anti-money laundering", "aml"),
+        ("What is the privacy policy?", "privacy"),
+        ("How is personal data protected?", "privacy"),
+        ("How do I raise a complaint?", "complaints"),
+        ("What are the annual fees?", "fees"),
+        ("What is the credit card eligibility?", "credit_card"),
+        ("How do I apply for a home loan?", "home_loan"),
+        ("What is a housing loan?", "home_loan"),
+        ("How do I apply for a personal loan?", "personal_loan"),
+        ("Explain regulatory compliance", "compliance"),
+        ("What are the internal audit requirements?", "compliance"),
+        ("Where can I buy coffee?", None),
+        ("What is the weather today?", None),
+        ("What are the credit card fees?", None),
+        ("What are the KYC requirements for home loans?", None),
+        ("", None),
+    ],
+)
+def test_detect_policy_type(query, expected):
+    assert detect_policy_type(query) == expected
+
+
+python -m pytest tests/test_filters.py tests/test_retrieval.py -v
