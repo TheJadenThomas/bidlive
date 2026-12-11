@@ -1,93 +1,121 @@
+code .\notes\embedding_validation.md
 
-import time
-import numpy as np
+# Day 7 – Embedding Model and Validation
 
-from src.ingest.load_policies import load_policies
-from src.rag.chunking import chunk_documents
-from src.rag.embedding import get_embedding
+## 1. Objective
 
-# Load policy documents
-docs = load_policies("data/policies")
+To study, inspect and validate the embedding model used in the Bank Policy RAG Assistant and evaluate its dimensional consistency, semantic similarity, retrieval behaviour and computational performance across the policy corpus.
 
-# Match the existing ingestion configuration
-chunks = chunk_documents(
-    docs,
-    max_chars=1200,
-    overlap_chars=200
-)
+## 2. Embedding Model Configuration
 
-print("=" * 60)
-print("FULL CORPUS EMBEDDING VALIDATION")
-print("=" * 60)
+| Parameter | Configuration |
+|---|---|
+| Model | BAAI/bge-small-en-v1.5 |
+| Framework | Sentence Transformers |
+| Embedding dimensions | 384 |
+| Maximum sequence length | 512 tokens |
+| Execution device | CPU |
+| Vector database | ChromaDB |
+| Collection | policy_chunks |
+| Chunk size | 1200 characters |
+| Chunk overlap | 200 characters |
 
-print(f"Policies loaded: {len(docs)}")
-print(f"Total chunks: {len(chunks)}")
-print("Expected dimensions: 384")
+## 3. Embedding Implementation
 
-passed = 0
-failed = 0
-dimensions = set()
-norms = []
+The embedding model is initialized using the SentenceTransformer library in `src/rag/embedding.py`.
 
-start_time = time.perf_counter()
+The `get_embedding()` function converts textual input into a dense numerical vector and returns the embedding as a Python list.
 
-for i, chunk in enumerate(chunks, start=1):
-    try:
-        embedding = get_embedding(chunk.embed_text)
-        vector = np.asarray(embedding, dtype=float)
+During ingestion, the `chunk.embed_text` attribute is used as the embedding input. The generated vectors are stored in ChromaDB alongside document content and associated metadata.
 
-        dimensions.add(len(vector))
+## 4. Semantic Similarity Testing
 
-        assert vector.shape == (384,), "Invalid dimensions"
-        assert np.all(np.isfinite(vector)), "NaN or Inf detected"
+Cosine similarity was used to evaluate the relationship between semantically related and unrelated text.
 
-        norm = np.linalg.norm(vector)
-        assert norm > 0, "Zero vector detected"
+| Test | Cosine similarity |
+|---|---:|
+| Related banking and KYC text | 0.8174 |
+| Unrelated weather text | 0.3801 |
 
-        norms.append(norm)
-        passed += 1
+The related text produced a substantially higher similarity score than the unrelated text, demonstrating the model's ability to distinguish semantic relationships in this example.
 
-        print(
-            f"[{i}/{len(chunks)}] PASS | "
-            f"{chunk.chunk_id} | "
-            f"Dimensions: {len(vector)}"
-        )
+## 5. Retrieval Testing
 
-    except Exception as error:
-        failed += 1
+Ten banking-related queries were executed using the existing retrieval pipeline with k = 3.
 
-        print(
-            f"[{i}/{len(chunks)}] FAIL | "
-            f"{chunk.chunk_id} | {error}"
-        )
+The queries covered:
 
-elapsed = time.perf_counter() - start_time
+- KYC identity verification
+- KYC update frequency
+- Suspicious transactions
+- Credit card fees
+- Complaint escalation
+- Home loan LTV
+- Personal loan documentation
+- Customer data retention
+- AML reporting requirements
+- Annual credit card fees
 
-print("\n" + "=" * 60)
-print("EMBEDDING VALIDATION SUMMARY")
-print("=" * 60)
+Relevant policy documents appeared among the retrieved results for all ten queries during manual inspection.
 
-print(f"Total policies: {len(docs)}")
-print(f"Total chunks: {len(chunks)}")
-print(f"Successful embeddings: {passed}")
-print(f"Failed embeddings: {failed}")
-print(f"Observed dimensions: {sorted(dimensions)}")
-print(f"Total execution time: {elapsed:.2f} seconds")
+However, automatic policy-type detection returned None for suspicious transaction and customer data retention queries. Relevant documents were still retrieved through the existing retrieval mechanism.
 
-if chunks:
-    print(f"Success rate: {passed / len(chunks) * 100:.2f}%")
-    print(f"Average time per chunk: {elapsed / len(chunks):.4f} seconds")
+## 6. Full Corpus Embedding Validation
 
-if norms:
-    print(f"Minimum vector norm: {min(norms):.4f}")
-    print(f"Maximum vector norm: {max(norms):.4f}")
-    print(f"Average vector norm: {np.mean(norms):.4f}")
+A dedicated validation script, `test_embeddings.py`, was created to evaluate all policy chunks using the same chunking configuration as the existing ingestion pipeline.
 
-if chunks and failed == 0 and passed == len(chunks):
-    print("\nFINAL RESULT: ALL EMBEDDINGS PASSED")
-else:
-    print("\nFINAL RESULT: VALIDATION FAILED")
-    raise SystemExit(1)
+The following checks were performed:
+
+- Embedding dimensionality
+- Numerical validity
+- Non-zero vector magnitude
+- Vector normalization statistics
+- Corpus coverage
+- Execution time
+
+## 7. Experimental Results
+
+| Metric | Observed result |
+|---|---:|
+| Policy documents | 9 |
+| Total chunks | 96 |
+| Successful embeddings | 96 |
+| Failed embeddings | 0 |
+| Observed dimensions | 384 |
+| Success rate | 100% |
+| Total execution time | 1.80 seconds |
+| Average processing time | 0.0187 seconds |
+| Approximate throughput | 53.3 chunks/second |
+| Minimum vector norm | 1.0000 |
+| Maximum vector norm | 1.0000 |
+| Average vector norm | 1.0000 |
+
+Final result: ALL EMBEDDINGS PASSED.
+
+## 8. Key Observations
+
+- All 96 chunks generated valid 384-dimensional embeddings.
+- No NaN, infinite values or zero vectors were detected.
+- Vector norms were approximately 1.0 across the corpus.
+- The model demonstrated efficient CPU-based embedding generation.
+- Semantic similarity testing distinguished related and unrelated text in the selected example.
+- Policy-type detection can be improved for implicit banking queries.
+- The existing vector database was not modified during validation.
+
+## 9. Limitations
+
+The validation confirms embedding integrity but does not establish overall RAG answer accuracy.
+
+The semantic similarity experiment used a limited number of examples. Further evaluation using labelled queries and metrics such as Recall@K, Precision@K and Mean Reciprocal Rank is recommended.
+
+The recorded execution time excludes initial model loading. Token truncation was not independently evaluated.
+
+## 10. Conclusion
+
+The BAAI/bge-small-en-v1.5 embedding model successfully processed all 96 chunks generated from nine bank policy documents. The model achieved a 100% embedding generation success rate with consistent dimensionality and approximately normalized vectors.
+
+The results demonstrate that the existing embedding implementation is operational and suitable for continued retrieval evaluation. No changes to the existing RAG pipeline or vector database were required.
 
 
-python .\test_embeddings.py
+Get-Item .\notes\embedding_validation.md
+Get-Item .\test_embeddings.py
