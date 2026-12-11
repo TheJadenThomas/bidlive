@@ -1,14 +1,3 @@
-python -m pip show chromadb
+python -m pytest tests/test_filters.py tests/test_retrieval.py -v
 
-Get-ChildItem .\vector_store -Force
-
-Get-ChildItem .\vector_store -Recurse -File |
-Select-Object Name, Length
-
-Get-Content .\check_db.py
-
-Get-Content .\src\rag\retrieval.py
-
-Get-Content .\tests\test_filters.py
-
-Get-Content .\tests\test_retrieval.py
+python -c "import chromadb; c=chromadb.PersistentClient(path='./vector_store').get_collection('policy_chunks'); print('Collection:', c.name); print('Count:', c.count()); print('Metadata:', c.metadata); print('Configuration:', c.configuration)"
