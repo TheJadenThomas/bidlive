@@ -1,7 +1,1 @@
-Get-ChildItem -Recurse -File -Filter *.py | Where-Object { $_.FullName -notmatch '\\.venv\\' -and $_.Name -match 'retrieval|filter|similarity' } | Select-Object FullName
-
-Get-Content .\src\retrieval.py
-
-Get-Content .\tests\test_retrieval.py
-
-Get-Content .\tests\test_filters.py
+python -m pytest tests/test_filters.py tests/test_retrieval.py -v
