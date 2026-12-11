@@ -1,7 +1,3 @@
-Test-Path .\src\ingest\load_policies.py
-Test-Path .\src\utils\text_io.py
-Test-Path .\cli\load_docs.py
+python -c "import inspect; from src.ingest.load_policies import load_policies; print(inspect.signature(load_policies))"
 
-python cli/load_docs.py
-
-python inspect_corpus.py
+Select-String -Path .\src\ingest\load_policies.py -Pattern "encoding|errors|strip|replace|normalize|re.sub|split"
