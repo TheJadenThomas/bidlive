@@ -1,32 +1,3 @@
+python -c "import chromadb; from collections import Counter; c=chromadb.PersistentClient(path='./vector_store').get_collection('policy_chunks'); d=c.get(include=['metadatas']); print(Counter(m.get('policy_type', 'MISSING') for m in d['metadatas']))"
+
 python -c "import numpy as np; from src.rag.embedding import get_embedding; e=np.asarray(get_embedding('Represent this sentence for searching relevant passages: What is KYC?')); print('Shape:', e.shape); print('Norm:', np.linalg.norm(e))"
-
-code .\src\rag\retrieval.py
-
-results_list = []
-
-for doc, meta in zip(documents, metadatas):
-    results_list.append(
-        (0.0, doc, meta)
-    )
-
-return results_list
-
-
-distances = results["distances"][0]
-
-results_list = []
-
-for doc, meta, distance in zip(
-    documents, metadatas, distances
-):
-    score = 1.0 - (float(distance) / 2.0)
-
-    results_list.append(
-        (score, doc, meta)
-    )
-
-return results_list
-
-python -m pytest tests/test_filters.py tests/test_retrieval.py -v
-
-python .\test_retrieval.py
