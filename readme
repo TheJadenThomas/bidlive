@@ -1,2 +1,7 @@
-(Import-Csv .\eval\questions_draft.csv).Count
-Select-String -Path .\notes\corpus_map.md -Pattern "^#"
+Test-Path .\src\ingest\load_policies.py
+Test-Path .\src\utils\text_io.py
+Test-Path .\cli\load_docs.py
+
+python cli/load_docs.py
+
+python inspect_corpus.py
