@@ -1,22 +1,11 @@
-code .\test_vector_store.py
+code .\test_vector_search.py
 
 
 import chromadb
 import numpy as np
-from collections import Counter
+import time
 
-EXPECTED_CHUNKS = 96
-EXPECTED_DIMENSIONS = 384
-EXPECTED_POLICIES = 9
-
-REQUIRED_METADATA = [
-    "doc_id",
-    "title",
-    "policy_type",
-    "topic",
-    "section",
-    "chunk_index"
-]
+from src.rag.embedding import get_embedding
 
 client = chromadb.PersistentClient(
     path="./vector_store"
@@ -26,166 +15,234 @@ collection = client.get_collection(
     name="policy_chunks"
 )
 
-data = collection.get(
-    include=[
-        "documents",
-        "embeddings",
-        "metadatas"
-    ]
-)
+K = 3
 
-ids = data["ids"]
-documents = data["documents"]
-embeddings = data["embeddings"]
-metadatas = data["metadatas"]
+TEST_CASES = [
+    (
+        "What documents are required for KYC?",
+        "kyc"
+    ),
+    (
+        "What is the credit card interest rate?",
+        "credit_card"
+    ),
+    (
+        "Who is eligible for a personal loan?",
+        "personal_loan"
+    ),
+    (
+        "What are the home loan requirements?",
+        "home_loan"
+    ),
+    (
+        "How are suspicious transactions monitored?",
+        "aml"
+    ),
+    (
+        "How long is customer data retained?",
+        "privacy"
+    ),
+    (
+        "How can customers raise a complaint?",
+        "complaints"
+    ),
+    (
+        "What banking service fees are applicable?",
+        "fees"
+    ),
+    (
+        "What are the RBI compliance requirements?",
+        "compliance"
+    )
+]
 
-errors = []
-policy_counts = Counter()
-document_ids = set()
-vector_norms = []
+top1_hits = 0
+topk_hits = 0
+filter_passed = 0
+search_times = []
 
 print("=" * 70)
-print("VECTOR STORE VALIDATION")
+print("VECTOR SEARCH VALIDATION")
 print("=" * 70)
 
 print(f"Collection: {collection.name}")
-print(f"Stored chunks: {collection.count()}")
-print(f"Expected chunks: {EXPECTED_CHUNKS}")
+print(f"Total chunks: {collection.count()}")
+print(f"Top K: {K}")
 
-if collection.count() != EXPECTED_CHUNKS:
-    errors.append("Incorrect collection count")
-
-if len(ids) != EXPECTED_CHUNKS:
-    errors.append("Incorrect retrieved record count")
-
-if len(ids) != len(set(ids)):
-    errors.append("Duplicate chunk IDs detected")
-
-print("\nVALIDATING INDIVIDUAL RECORDS")
-print("-" * 70)
-
-passed = 0
-
-for i, chunk_id in enumerate(ids):
-    record_errors = []
-
-    document = documents[i]
-    metadata = metadatas[i] or {}
-    vector = np.asarray(
-        embeddings[i], dtype=float
-    )
-
-    # Validate document content
-    if not document or not document.strip():
-        record_errors.append("Empty document")
-
-    # Validate embedding dimensions
-    if vector.shape != (EXPECTED_DIMENSIONS,):
-        record_errors.append(
-            f"Invalid dimensions: {vector.shape}"
-        )
-
-    # Validate numerical integrity
-    if not np.all(np.isfinite(vector)):
-        record_errors.append(
-            "Invalid numerical values"
-        )
-
-    # Validate vector normalization
-    norm = float(np.linalg.norm(vector))
-    vector_norms.append(norm)
-
-    if not np.isclose(norm, 1.0, atol=1e-4):
-        record_errors.append(
-            f"Invalid vector norm: {norm}"
-        )
-
-    # Validate metadata
-    for field in REQUIRED_METADATA:
-        value = metadata.get(field)
-
-        if value is None or (
-            isinstance(value, str)
-            and not value.strip()
-        ):
-            record_errors.append(
-                f"Missing metadata: {field}"
-            )
-
-    if metadata.get("doc_id"):
-        document_ids.add(metadata["doc_id"])
-
-    policy_counts[
-        metadata.get("policy_type", "Unknown")
-    ] += 1
-
-    if record_errors:
-        errors.extend(
-            f"{chunk_id}: {error}"
-            for error in record_errors
-        )
-
-        print(
-            f"[{i+1}/{len(ids)}] FAIL | "
-            f"{chunk_id} | {record_errors}"
-        )
-
-    else:
-        passed += 1
-
-        print(
-            f"[{i+1}/{len(ids)}] PASS | "
-            f"{chunk_id} | "
-            f"Dimensions: {vector.size} | "
-            f"Norm: {norm:.4f}"
-        )
-
-if len(document_ids) != EXPECTED_POLICIES:
-    errors.append("Unexpected policy document count")
-
-print("\n" + "=" * 70)
-print("POLICY TYPE DISTRIBUTION")
-print("=" * 70)
-
-for policy_type, count in sorted(
-    policy_counts.items()
+for index, (query, expected) in enumerate(
+    TEST_CASES, start=1
 ):
-    print(f"{policy_type}: {count}")
+    print("\n" + "=" * 70)
+    print(f"TEST {index}: {query}")
+    print(f"Expected policy: {expected}")
+    print("=" * 70)
+
+    # Generate query embedding
+    embedding = get_embedding(
+        "Represent this sentence for searching "
+        "relevant passages: " + query
+    )
+
+    embedding = np.asarray(
+        embedding, dtype=float
+    )
+
+    if embedding.shape != (384,):
+        raise ValueError(
+            "Invalid query embedding dimensions"
+        )
+
+    if not np.all(np.isfinite(embedding)):
+        raise ValueError(
+            "Invalid query embedding values"
+        )
+
+    if not np.isclose(
+        np.linalg.norm(embedding),
+        1.0,
+        atol=1e-4
+    ):
+        raise ValueError(
+            "Query embedding is not normalized"
+        )
+
+    # Unfiltered semantic search
+    start = time.perf_counter()
+
+    results = collection.query(
+        query_embeddings=[embedding.tolist()],
+        n_results=K,
+        include=[
+            "documents",
+            "metadatas",
+            "distances"
+        ]
+    )
+
+    elapsed = time.perf_counter() - start
+    search_times.append(elapsed)
+
+    metadata = results["metadatas"][0]
+    distances = results["distances"][0]
+
+    retrieved_types = [
+        item["policy_type"]
+        for item in metadata
+    ]
+
+    print("\nUNFILTERED SEARCH")
+
+    for rank, (meta, distance) in enumerate(
+        zip(metadata, distances), start=1
+    ):
+        similarity = 1 - distance / 2
+
+        print(
+            f"Rank {rank} | "
+            f"Policy: {meta['policy_type']} | "
+            f"Section: {meta['section']} | "
+            f"Distance: {distance:.4f} | "
+            f"Cosine: {similarity:.4f}"
+        )
+
+    top1 = bool(
+        retrieved_types
+        and retrieved_types[0] == expected
+    )
+
+    topk = expected in retrieved_types
+
+    top1_hits += int(top1)
+    topk_hits += int(topk)
+
+    print(f"Top-1 hit: {top1}")
+    print(f"Top-{K} hit: {topk}")
+    print(f"Search time: {elapsed:.4f}s")
+
+    # Metadata-filtered search
+    filtered = collection.query(
+        query_embeddings=[embedding.tolist()],
+        n_results=K,
+        where={"policy_type": expected},
+        include=[
+            "documents",
+            "metadatas",
+            "distances"
+        ]
+    )
+
+    filtered_meta = filtered["metadatas"][0]
+
+    filtered_distances = filtered["distances"][0]
+
+    print("\nFILTERED SEARCH")
+
+    for rank, (meta, distance) in enumerate(
+        zip(filtered_meta, filtered_distances),
+        start=1
+    ):
+        print(
+            f"Rank {rank} | "
+            f"Policy: {meta['policy_type']} | "
+            f"Section: {meta['section']} | "
+            f"Distance: {distance:.4f}"
+        )
+
+    valid_filter = (
+        len(filtered_meta) == K
+        and all(
+            meta["policy_type"] == expected
+            for meta in filtered_meta
+        )
+    )
+
+    filter_passed += int(valid_filter)
+
+    print(
+        "Metadata filter: "
+        + ("PASS" if valid_filter else "FAIL")
+    )
+
+total = len(TEST_CASES)
 
 print("\n" + "=" * 70)
-print("VECTOR STORE VALIDATION SUMMARY")
+print("VECTOR SEARCH VALIDATION SUMMARY")
 print("=" * 70)
 
-print(f"Total records: {len(ids)}")
-print(f"Unique chunk IDs: {len(set(ids))}")
-print(f"Unique policy documents: {len(document_ids)}")
-print(f"Successful records: {passed}")
-print(f"Failed records: {len(ids) - passed}")
+print(f"Total queries: {total}")
+print(f"Top-1 hits: {top1_hits}/{total}")
+print(f"Top-{K} hits: {topk_hits}/{total}")
 
-if ids:
-    print(
-        f"Success rate: "
-        f"{passed / len(ids) * 100:.2f}%"
-    )
+print(
+    f"Top-1 hit rate: "
+    f"{top1_hits / total * 100:.2f}%"
+)
 
-if vector_norms:
-    print(f"Minimum norm: {min(vector_norms):.4f}")
-    print(f"Maximum norm: {max(vector_norms):.4f}")
-    print(
-        f"Average norm: "
-        f"{np.mean(vector_norms):.4f}"
-    )
+print(
+    f"Top-{K} hit rate: "
+    f"{topk_hits / total * 100:.2f}%"
+)
 
-print(f"Total validation errors: {len(errors)}")
+print(
+    f"Metadata filters passed: "
+    f"{filter_passed}/{total}"
+)
 
-if errors:
-    print("\nVALIDATION ERRORS:")
+print(
+    f"Metadata filter success rate: "
+    f"{filter_passed / total * 100:.2f}%"
+)
 
-    for error in errors:
-        print(f"- {error}")
+print(
+    f"Average database search time: "
+    f"{np.mean(search_times):.4f}s"
+)
 
-    print("\nFINAL RESULT: VALIDATION FAILED")
+if filter_passed == total:
+    print("\nMETADATA FILTER VALIDATION: PASSED")
+else:
+    print("\nMETADATA FILTER VALIDATION: FAILED")
     raise SystemExit(1)
 
-else:
-    print("\nFINAL RESULT: ALL RECORDS PASSED")
+
+python test_vector_search.py
