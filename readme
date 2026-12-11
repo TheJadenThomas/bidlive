@@ -1,248 +1,146 @@
-code .\test_vector_search.py
+code .\test_persistence.py
 
 
 import chromadb
+import hashlib
+import json
+import sys
 import numpy as np
-import time
+from pathlib import Path
 
-from src.rag.embedding import get_embedding
+DB_PATH = Path("./vector_store")
+SNAPSHOT = Path("./persistence_snapshot.json")
+COLLECTION_NAME = "policy_chunks"
+EXPECTED_COUNT = 96
+
+assert DB_PATH.is_dir(), "Database folder missing"
 
 client = chromadb.PersistentClient(
-    path="./vector_store"
+    path=str(DB_PATH)
 )
 
 collection = client.get_collection(
-    name="policy_chunks"
+    name=COLLECTION_NAME
 )
 
-K = 3
+records = collection.get(
+    include=[
+        "documents",
+        "metadatas",
+        "embeddings"
+    ]
+)
 
-TEST_CASES = [
-    (
-        "What documents are required for KYC?",
-        "kyc"
-    ),
-    (
-        "What is the credit card interest rate?",
-        "credit_card"
-    ),
-    (
-        "Who is eligible for a personal loan?",
-        "personal_loan"
-    ),
-    (
-        "What are the home loan requirements?",
-        "home_loan"
-    ),
-    (
-        "How are suspicious transactions monitored?",
-        "aml"
-    ),
-    (
-        "How long is customer data retained?",
-        "privacy"
-    ),
-    (
-        "How can customers raise a complaint?",
-        "complaints"
-    ),
-    (
-        "What banking service fees are applicable?",
-        "fees"
-    ),
-    (
-        "What are the RBI compliance requirements?",
-        "compliance"
-    )
-]
+ids = records["ids"]
+embeddings = np.asarray(records["embeddings"])
 
-top1_hits = 0
-topk_hits = 0
-filter_passed = 0
-search_times = []
+assert collection.count() == EXPECTED_COUNT
+assert len(ids) == EXPECTED_COUNT
+assert len(set(ids)) == EXPECTED_COUNT
+assert embeddings.shape == (EXPECTED_COUNT, 384)
+assert np.all(np.isfinite(embeddings))
 
-print("=" * 70)
-print("VECTOR SEARCH VALIDATION")
-print("=" * 70)
+norms = np.linalg.norm(embeddings, axis=1)
+
+assert np.allclose(norms, 1.0, atol=1e-4)
+
+# Sort records to ensure deterministic hashing
+ordered_records = sorted(
+    [
+        {
+            "id": ids[i],
+            "document": records["documents"][i],
+            "metadata": records["metadatas"][i],
+            "embedding": embeddings[i].tolist()
+        }
+        for i in range(len(ids))
+    ],
+    key=lambda record: record["id"]
+)
+
+serialized = json.dumps(
+    ordered_records,
+    sort_keys=True,
+    ensure_ascii=False
+)
+
+checksum = hashlib.sha256(
+    serialized.encode("utf-8")
+).hexdigest()
+
+current = {
+    "collection": collection.name,
+    "count": collection.count(),
+    "unique_ids": len(set(ids)),
+    "dimensions": embeddings.shape[1],
+    "checksum": checksum
+}
+
+print("=" * 60)
+print("VECTOR DATABASE PERSISTENCE VALIDATION")
+print("=" * 60)
 
 print(f"Collection: {collection.name}")
-print(f"Total chunks: {collection.count()}")
-print(f"Top K: {K}")
+print(f"Stored records: {collection.count()}")
+print(f"Unique IDs: {len(set(ids))}")
+print(f"Embedding dimensions: {embeddings.shape[1]}")
+print(f"Average norm: {np.mean(norms):.4f}")
+print(f"SHA-256 checksum: {checksum}")
 
-for index, (query, expected) in enumerate(
-    TEST_CASES, start=1
-):
-    print("\n" + "=" * 70)
-    print(f"TEST {index}: {query}")
-    print(f"Expected policy: {expected}")
-    print("=" * 70)
+mode = sys.argv[1] if len(sys.argv) > 1 else ""
 
-    # Generate query embedding
-    embedding = get_embedding(
-        "Represent this sentence for searching "
-        "relevant passages: " + query
+if mode == "snapshot":
+
+    SNAPSHOT.write_text(
+        json.dumps(current, indent=4),
+        encoding="utf-8"
     )
 
-    embedding = np.asarray(
-        embedding, dtype=float
+    print("\nBASELINE SNAPSHOT CREATED")
+    print("Run the verification in a new process.")
+
+elif mode == "verify":
+
+    assert SNAPSHOT.exists(), "Snapshot missing"
+
+    baseline = json.loads(
+        SNAPSHOT.read_text(encoding="utf-8")
     )
 
-    if embedding.shape != (384,):
-        raise ValueError(
-            "Invalid query embedding dimensions"
-        )
+    print("\nPERSISTENCE CHECKS")
+    print("-" * 60)
 
-    if not np.all(np.isfinite(embedding)):
-        raise ValueError(
-            "Invalid query embedding values"
-        )
+    failures = 0
 
-    if not np.isclose(
-        np.linalg.norm(embedding),
-        1.0,
-        atol=1e-4
-    ):
-        raise ValueError(
-            "Query embedding is not normalized"
-        )
+    for key, expected in baseline.items():
 
-    # Unfiltered semantic search
-    start = time.perf_counter()
-
-    results = collection.query(
-        query_embeddings=[embedding.tolist()],
-        n_results=K,
-        include=[
-            "documents",
-            "metadatas",
-            "distances"
-        ]
-    )
-
-    elapsed = time.perf_counter() - start
-    search_times.append(elapsed)
-
-    metadata = results["metadatas"][0]
-    distances = results["distances"][0]
-
-    retrieved_types = [
-        item["policy_type"]
-        for item in metadata
-    ]
-
-    print("\nUNFILTERED SEARCH")
-
-    for rank, (meta, distance) in enumerate(
-        zip(metadata, distances), start=1
-    ):
-        similarity = 1 - distance / 2
+        actual = current.get(key)
+        passed = actual == expected
 
         print(
-            f"Rank {rank} | "
-            f"Policy: {meta['policy_type']} | "
-            f"Section: {meta['section']} | "
-            f"Distance: {distance:.4f} | "
-            f"Cosine: {similarity:.4f}"
+            f"{key}: "
+            f"{'PASS' if passed else 'FAIL'}"
         )
 
-    top1 = bool(
-        retrieved_types
-        and retrieved_types[0] == expected
-    )
+        if not passed:
+            failures += 1
 
-    topk = expected in retrieved_types
+    print(f"\nTotal failures: {failures}")
 
-    top1_hits += int(top1)
-    topk_hits += int(topk)
+    if failures == 0:
+        print("FINAL RESULT: PERSISTENCE PASSED")
+    else:
+        print("FINAL RESULT: PERSISTENCE FAILED")
+        raise SystemExit(1)
 
-    print(f"Top-1 hit: {top1}")
-    print(f"Top-{K} hit: {topk}")
-    print(f"Search time: {elapsed:.4f}s")
-
-    # Metadata-filtered search
-    filtered = collection.query(
-        query_embeddings=[embedding.tolist()],
-        n_results=K,
-        where={"policy_type": expected},
-        include=[
-            "documents",
-            "metadatas",
-            "distances"
-        ]
-    )
-
-    filtered_meta = filtered["metadatas"][0]
-
-    filtered_distances = filtered["distances"][0]
-
-    print("\nFILTERED SEARCH")
-
-    for rank, (meta, distance) in enumerate(
-        zip(filtered_meta, filtered_distances),
-        start=1
-    ):
-        print(
-            f"Rank {rank} | "
-            f"Policy: {meta['policy_type']} | "
-            f"Section: {meta['section']} | "
-            f"Distance: {distance:.4f}"
-        )
-
-    valid_filter = (
-        len(filtered_meta) == K
-        and all(
-            meta["policy_type"] == expected
-            for meta in filtered_meta
-        )
-    )
-
-    filter_passed += int(valid_filter)
-
-    print(
-        "Metadata filter: "
-        + ("PASS" if valid_filter else "FAIL")
-    )
-
-total = len(TEST_CASES)
-
-print("\n" + "=" * 70)
-print("VECTOR SEARCH VALIDATION SUMMARY")
-print("=" * 70)
-
-print(f"Total queries: {total}")
-print(f"Top-1 hits: {top1_hits}/{total}")
-print(f"Top-{K} hits: {topk_hits}/{total}")
-
-print(
-    f"Top-1 hit rate: "
-    f"{top1_hits / total * 100:.2f}%"
-)
-
-print(
-    f"Top-{K} hit rate: "
-    f"{topk_hits / total * 100:.2f}%"
-)
-
-print(
-    f"Metadata filters passed: "
-    f"{filter_passed}/{total}"
-)
-
-print(
-    f"Metadata filter success rate: "
-    f"{filter_passed / total * 100:.2f}%"
-)
-
-print(
-    f"Average database search time: "
-    f"{np.mean(search_times):.4f}s"
-)
-
-if filter_passed == total:
-    print("\nMETADATA FILTER VALIDATION: PASSED")
 else:
-    print("\nMETADATA FILTER VALIDATION: FAILED")
+    print("\nUsage:")
+    print("python test_persistence.py snapshot")
+    print("python test_persistence.py verify")
     raise SystemExit(1)
 
 
-python test_vector_search.py
+python test_persistence.py snapshot
+
+
+python test_persistence.py verify
