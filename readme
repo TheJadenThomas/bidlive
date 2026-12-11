@@ -1,7 +1,95 @@
-Test-Path .\notes\llm_basics.md
-Test-Path .\prompts\prompts_v1.md
-Get-ChildItem .\prompts -File -Name
+Get-Item .\notes\llm_basics.md, .\prompts\prompt_v1.md | Select-Object Name, Length
+
+# LLM Fundamentals
+
+## 1. Large Language Models (LLMs)
+Large Language Models are neural networks trained on large text datasets to understand and generate natural language. Most modern LLMs use the Transformer architecture.
+
+## 2. Tokens
+Tokens are units of text processed by an LLM. A token may represent a word, part of a word, punctuation or another text element.
+
+## 3. Context Window
+The context window defines the maximum number of tokens a model can process within a request, including instructions, conversation history, retrieved context and generated output.
+
+## 4. Prompt Engineering
+Prompt engineering is the process of designing structured instructions to improve the accuracy, relevance and consistency of LLM responses.
+
+## 5. Prompt Roles
+- System: Defines the assistant's behaviour and constraints.
+- User: Provides the question or request.
+- Assistant: Generates the response.
+
+## 6. Instructions and Constraints
+Instructions define what the model should accomplish. Constraints specify boundaries, such as answering only from retrieved bank policy documents and providing source citations.
+
+## 7. Hallucination
+Hallucination occurs when an LLM generates incorrect, fabricated or unsupported information.
+
+In banking applications, hallucinations may result in incorrect policy interpretations or misleading financial information.
+
+## 8. Grounding
+Grounding involves generating answers using relevant and verifiable source information instead of relying exclusively on the model's pretrained knowledge.
+
+## 9. Retrieval-Augmented Generation (RAG)
+RAG combines information retrieval with LLM-based answer generation. Relevant policy document chunks are retrieved and supplied to the model as context.
+
+## 10. Application to the Bank Policy RAG Assistant
+The assistant should retrieve relevant policy information, generate grounded answers, provide citations and refuse to answer when sufficient supporting information is unavailable.
+
+prompts/prompt_v1.md
+Open the file and paste the following generic prompt examples.
+# Bank Policy Assistant — Prompt Examples V1
+
+## Example 1: Basic Question Answering
+
+You are a bank policy assistant. Answer the following question clearly and concisely.
+
+Question: What documents are required for KYC verification?
+
+## Example 2: Grounded Question Answering
+
+You are a bank policy assistant.
+
+Answer the user's question using only the supplied policy context.
+
+Context: {context}
+
+Question: {question}
+
+Provide an accurate answer and cite the relevant source document.
+
+## Example 3: Constrained Question Answering
+
+You are a bank policy assistant.
+
+Instructions:
+- Answer only using the provided policy context.
+- Do not invent policy details.
+- Include relevant source citations.
+- Do not disclose sensitive personal information.
+- If the context is insufficient, state that the answer cannot be determined from the available policy documents.
+
+Context: {context}
+
+Question: {question}
+
+## Example 4: Out-of-Domain Refusal
+
+User question: What is the weather today?
+
+Expected response: I can only assist with questions related to the available bank policy documents.
+
+## Example 5: Insufficient Context
+
+User question: What is the maximum loan amount?
+
+If the retrieved context does not specify the maximum loan amount, the assistant should state that the available policy information is insufficient to answer the question.
+
+## Conclusion
+
+Grounded and constrained prompts help reduce hallucinations, improve consistency and support reliable bank policy question answering.
+
+Get-Item .\notes\llm_basics.md, .\prompts\prompt_v1.md | Select-Object Name, Length
 
 Select-String -Path .\notes\llm_basics.md -Pattern "^#"
-
-Select-String -Path .\prompts\*.md -Pattern "^#"
+Select-String -Path .\prompts\prompt_v1.md -Pattern "^#"
