@@ -1,11 +1,9 @@
-Get-ChildItem .\src -Recurse -File -Filter "*embed*.py"
+python -c "from src.rag.embedding import get_embedding; v = get_embedding('What documents are required for KYC?'); print('Dimensions:', len(v)); print('Type:', type(v)); print('First 10 values:', v[:10])"
 
-Get-ChildItem . -File -Filter "*similarity*.py"
+python -c "from src.rag.embedding import model; print('Dimensions:', model.get_sentence_embedding_dimension()); print('Max sequence length:', model.max_seq_length); print('Device:', model.device)"
 
-Select-String -Path .\requirements.txt -Pattern "embedding|sentence|transformers|torch|ollama|numpy|chroma|faiss"
+Get-Content .\test_similarity.py
 
-Get-ChildItem .\tests -Recurse -File -Filter "*embed*.py"
+python test_similarity.py
 
-ollama list
-
-Get-ChildItem .\src -Recurse -File -Filter "*embed*.py" | ForEach-Object { Get-Content $_.FullName }
+python -c "from src.rag.embedding import get_embedding; from sentence_transformers.util import cos_sim; q=get_embedding('What documents are required for KYC?'); a=get_embedding('Customer identity and address proof are required for KYC verification.'); b=get_embedding('The weather is sunny today.'); print('Related similarity:', cos_sim(q,a).item()); print('Unrelated similarity:', cos_sim(q,b).item())"
