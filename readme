@@ -1,3 +1,191 @@
-python -m pytest tests/test_filters.py tests/test_retrieval.py -v
+code .\test_vector_store.py
 
-python -c "import chromadb; c=chromadb.PersistentClient(path='./vector_store').get_collection('policy_chunks'); print('Collection:', c.name); print('Count:', c.count()); print('Metadata:', c.metadata); print('Configuration:', c.configuration)"
+
+import chromadb
+import numpy as np
+from collections import Counter
+
+EXPECTED_CHUNKS = 96
+EXPECTED_DIMENSIONS = 384
+EXPECTED_POLICIES = 9
+
+REQUIRED_METADATA = [
+    "doc_id",
+    "title",
+    "policy_type",
+    "topic",
+    "section",
+    "chunk_index"
+]
+
+client = chromadb.PersistentClient(
+    path="./vector_store"
+)
+
+collection = client.get_collection(
+    name="policy_chunks"
+)
+
+data = collection.get(
+    include=[
+        "documents",
+        "embeddings",
+        "metadatas"
+    ]
+)
+
+ids = data["ids"]
+documents = data["documents"]
+embeddings = data["embeddings"]
+metadatas = data["metadatas"]
+
+errors = []
+policy_counts = Counter()
+document_ids = set()
+vector_norms = []
+
+print("=" * 70)
+print("VECTOR STORE VALIDATION")
+print("=" * 70)
+
+print(f"Collection: {collection.name}")
+print(f"Stored chunks: {collection.count()}")
+print(f"Expected chunks: {EXPECTED_CHUNKS}")
+
+if collection.count() != EXPECTED_CHUNKS:
+    errors.append("Incorrect collection count")
+
+if len(ids) != EXPECTED_CHUNKS:
+    errors.append("Incorrect retrieved record count")
+
+if len(ids) != len(set(ids)):
+    errors.append("Duplicate chunk IDs detected")
+
+print("\nVALIDATING INDIVIDUAL RECORDS")
+print("-" * 70)
+
+passed = 0
+
+for i, chunk_id in enumerate(ids):
+    record_errors = []
+
+    document = documents[i]
+    metadata = metadatas[i] or {}
+    vector = np.asarray(
+        embeddings[i], dtype=float
+    )
+
+    # Validate document content
+    if not document or not document.strip():
+        record_errors.append("Empty document")
+
+    # Validate embedding dimensions
+    if vector.shape != (EXPECTED_DIMENSIONS,):
+        record_errors.append(
+            f"Invalid dimensions: {vector.shape}"
+        )
+
+    # Validate numerical integrity
+    if not np.all(np.isfinite(vector)):
+        record_errors.append(
+            "Invalid numerical values"
+        )
+
+    # Validate vector normalization
+    norm = float(np.linalg.norm(vector))
+    vector_norms.append(norm)
+
+    if not np.isclose(norm, 1.0, atol=1e-4):
+        record_errors.append(
+            f"Invalid vector norm: {norm}"
+        )
+
+    # Validate metadata
+    for field in REQUIRED_METADATA:
+        value = metadata.get(field)
+
+        if value is None or (
+            isinstance(value, str)
+            and not value.strip()
+        ):
+            record_errors.append(
+                f"Missing metadata: {field}"
+            )
+
+    if metadata.get("doc_id"):
+        document_ids.add(metadata["doc_id"])
+
+    policy_counts[
+        metadata.get("policy_type", "Unknown")
+    ] += 1
+
+    if record_errors:
+        errors.extend(
+            f"{chunk_id}: {error}"
+            for error in record_errors
+        )
+
+        print(
+            f"[{i+1}/{len(ids)}] FAIL | "
+            f"{chunk_id} | {record_errors}"
+        )
+
+    else:
+        passed += 1
+
+        print(
+            f"[{i+1}/{len(ids)}] PASS | "
+            f"{chunk_id} | "
+            f"Dimensions: {vector.size} | "
+            f"Norm: {norm:.4f}"
+        )
+
+if len(document_ids) != EXPECTED_POLICIES:
+    errors.append("Unexpected policy document count")
+
+print("\n" + "=" * 70)
+print("POLICY TYPE DISTRIBUTION")
+print("=" * 70)
+
+for policy_type, count in sorted(
+    policy_counts.items()
+):
+    print(f"{policy_type}: {count}")
+
+print("\n" + "=" * 70)
+print("VECTOR STORE VALIDATION SUMMARY")
+print("=" * 70)
+
+print(f"Total records: {len(ids)}")
+print(f"Unique chunk IDs: {len(set(ids))}")
+print(f"Unique policy documents: {len(document_ids)}")
+print(f"Successful records: {passed}")
+print(f"Failed records: {len(ids) - passed}")
+
+if ids:
+    print(
+        f"Success rate: "
+        f"{passed / len(ids) * 100:.2f}%"
+    )
+
+if vector_norms:
+    print(f"Minimum norm: {min(vector_norms):.4f}")
+    print(f"Maximum norm: {max(vector_norms):.4f}")
+    print(
+        f"Average norm: "
+        f"{np.mean(vector_norms):.4f}"
+    )
+
+print(f"Total validation errors: {len(errors)}")
+
+if errors:
+    print("\nVALIDATION ERRORS:")
+
+    for error in errors:
+        print(f"- {error}")
+
+    print("\nFINAL RESULT: VALIDATION FAILED")
+    raise SystemExit(1)
+
+else:
+    print("\nFINAL RESULT: ALL RECORDS PASSED")
