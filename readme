@@ -1,3 +1,11 @@
-Select-String -Path .\src\rag\chunking.py -Pattern "max_|overlap|len\(|metadata|chunk_id|policy_type|version"
+Get-ChildItem .\src -Recurse -File -Filter "*embed*.py"
 
-python -m pytest .\tests\test_chunking.py -v
+Get-ChildItem . -File -Filter "*similarity*.py"
+
+Select-String -Path .\requirements.txt -Pattern "embedding|sentence|transformers|torch|ollama|numpy|chroma|faiss"
+
+Get-ChildItem .\tests -Recurse -File -Filter "*embed*.py"
+
+ollama list
+
+Get-ChildItem .\src -Recurse -File -Filter "*embed*.py" | ForEach-Object { Get-Content $_.FullName }
