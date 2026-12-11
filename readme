@@ -1,70 +1,9 @@
-code .\notes\oss_vs_hosted.md
+Get-ChildItem .\src -Recurse -File -Filter "*chunk*.py"
 
-# Open-Source vs Hosted Large Language Models
+python test_chunks.py
 
-## 1. Local LLM Setup
+python test_headings.py
 
-- Inference engine: Ollama
-- Selected model: Llama 3.2 3B
-- Operating system: Windows
-- Processor: AMD Ryzen AI 5 PRO 340
-- Graphics: AMD Radeon 840M
-- Model storage: 2.0 GB
-- Integration: Python-based Ollama client
+python check_chunks.py
 
-## 2. Open-Source vs Hosted LLM Comparison
-
-| Parameter | Local LLM | Hosted LLM |
-|---|---|---|
-| Deployment | Local machine | Remote cloud infrastructure |
-| Internet dependency | Not required after setup for local inference | Generally required |
-| Privacy | Greater control over local data processing | Depends on provider and configuration |
-| Cost | Hardware and electricity | Subscription or API usage charges |
-| Performance | Hardware dependent | Provider infrastructure dependent |
-| Scalability | Limited by local resources | Generally easier to scale |
-| Maintenance | Managed locally | Managed primarily by provider |
-| Response quality | Depends on selected model | Depends on selected model |
-
-## 3. Performance Evaluation
-
-Previously recorded experimental results:
-
-- Minimum inference latency: 0.6 seconds
-- Maximum inference latency: 11.2 seconds
-- Correct responses: 3 out of 3
-- Sample accuracy: 100%
-
-The small evaluation sample is insufficient to establish overall model accuracy.
-
-## 4. Hardware Limitations
-
-- Initial model loading may increase response latency.
-- Inference performance depends on available CPU, GPU and memory resources.
-- Larger models require additional memory and computational resources.
-- Long prompts and retrieved context can increase processing time.
-- Smaller models may struggle with complex reasoning tasks.
-
-## 5. Application to Bank Policy RAG
-
-Local inference provides greater control over policy data processing and reduces dependence on external LLM services. Retrieval-augmented generation supplies relevant policy context to improve answer grounding.
-
-## 6. Conclusion
-
-Llama 3.2 3B through Ollama provides a practical local inference solution for the Bank Policy RAG Assistant prototype. Further evaluation is required to establish response reliability, latency and suitability for production deployment.
-
-code .\.env.example
-# Local LLM configuration
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3.2:3b
-
-# Optional external services
-GEMINI_API_KEY=
-LANGSMITH_API_KEY=
-LANGSMITH_TRACING=false
-LANGSMITH_PROJECT=bank-policy-rag
-
-(Measure-Command { python test_llm.py }).TotalSeconds
-
-ollama ps
-
-Get-Item .\notes\oss_vs_hosted.md, .\.env.example | Select-Object Name, Length
+python inspect_corpus.py
