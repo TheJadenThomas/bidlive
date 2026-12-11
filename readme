@@ -1,18 +1,9 @@
-<CodeBlock language="powershell">Write-Host "`n--- PYTHON VERSION ---"
-python --version
-Write-Host "`n--- GIT VERSION ---"
-git --version
-Write-Host "`n--- VS CODE VERSION ---"
-code --version
-Write-Host "`n--- VIRTUAL ENVIRONMENT ---"
-python -c "import sys; print('Active:', sys.prefix != sys.base_prefix)"
-Write-Host "`n--- PROJECT STRUCTURE ---"
-Get-ChildItem -Force -Name
-Write-Host "`n--- DEPENDENCY FILE ---"
-Test-Path requirements.txt
-Write-Host "`n--- README FILE ---"
-Test-Path README.md
-Write-Host "`n--- GIT REPOSITORY ---"
-git rev-parse --is-inside-work-tree
-Write-Host "`n--- DEPENDENCY HEALTH ---"
-python -m pip check
+(Get-ChildItem .\data -Recurse -File -Filter *.txt).Count
+
+Test-Path .\notes\corpus_map.md
+
+Test-Path .\eval_questions.py
+
+Get-ChildItem .\notes -Recurse -File -Name
+Get-ChildItem .\eval -Recurse -File -Name
+Get-ChildItem .\evaluation -Recurse -File -Name
